@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- scan brackets (three corners) -->
+    <path android:strokeColor="#E6FFFFFF" android:strokeWidth="2.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M31,39 V33 a2,2 0 0 1 2,-2 H39" />
+    <path android:strokeColor="#E6FFFFFF" android:strokeWidth="2.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M31,69 V75 a2,2 0 0 0 2,2 H39" />
+    <path android:strokeColor="#E6FFFFFF" android:strokeWidth="2.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M77,69 V75 a2,2 0 0 1 -2,2 H69" />
+    <!-- page -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M41,36 H59 L68,45 V70 a2,2 0 0 1 -2,2 H41 a2,2 0 0 1 -2,-2 V38 a2,2 0 0 1 2,-2 Z" />
+    <!-- folded corner -->
+    <path android:fillColor="#C9D5FF"
+        android:pathData="M59,36 L68,45 H61 a2,2 0 0 1 -2,-2 Z" />
+    <!-- text lines -->
+    <path android:fillColor="#9AAEF5" android:pathData="M45.3,47 h11.4 a1.3,1.3 0 0 1 0,2.6 h-11.4 a1.3,1.3 0 0 1 0,-2.6 z" />
+    <path android:fillColor="#9AAEF5" android:pathData="M45.3,59 h16.4 a1.3,1.3 0 0 1 0,2.6 h-16.4 a1.3,1.3 0 0 1 0,-2.6 z" />
+    <path android:fillColor="#9AAEF5" android:pathData="M45.3,65 h9.4 a1.3,1.3 0 0 1 0,2.6 h-9.4 a1.3,1.3 0 0 1 0,-2.6 z" />
+    <!-- scan glow -->
+    <path android:pathData="M39,44 h29 v9.5 h-29 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear"
+                android:startX="0" android:startY="44"
+                android:endX="0" android:endY="53.5"
+                android:startColor="#00FFD54F"
+                android:endColor="#73FFD54F" />
+        </aapt:attr>
+    </path>
+    <!-- scan beam -->
+    <path android:fillColor="#FFD54F"
+        android:pathData="M35.5,52.5 h36 a1.5,1.5 0 0 1 0,3 h-36 a1.5,1.5 0 0 1 0,-3 z" />
+    <!-- AI sparkles -->
+    <path android:fillColor="#FFD54F"
+        android:pathData="M74,26 C74.6,30.6 75.4,31.4 80,32 C75.4,32.6 74.6,33.4 74,38 C73.4,33.4 72.6,32.6 68,32 C72.6,31.4 73.4,30.6 74,26 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M80.5,37.5 C80.8,39.2 81.3,39.7 83,40 C81.3,40.3 80.8,40.8 80.5,42.5 C80.2,40.8 79.7,40.3 78,40 C79.7,39.7 80.2,39.2 80.5,37.5 Z" />
+</vector>

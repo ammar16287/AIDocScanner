@@ -1,0 +1,239 @@
+package com.ammar.aiscanner.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import android.widget.Toast
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.ammar.aiscanner.ai.DocAssistant
+import com.ammar.aiscanner.ai.OcrEngine
+import com.ammar.aiscanner.data.DocumentRepository
+import com.ammar.aiscanner.data.EnhanceMode
+import com.ammar.aiscanner.data.ExportFormat
+import com.ammar.aiscanner.data.ScanDocument
+import com.ammar.aiscanner.data.pageList
+import com.ammar.aiscanner.util.Prefs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Collections
+import java.util.UUID
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    val prefs = Prefs(app)
+    private val repo = DocumentRepository(app)
+    private val assistant = DocAssistant(prefs)
+
+    /** Non-null while a long task runs; shown as a progress dialog. */
+    val processing = MutableStateFlow<String?>(null)
+    val query = MutableStateFlow("")
+    val folder = MutableStateFlow<String?>(null)
+    private val unlocked = mutableSetOf<String>()
+
+    val documents: StateFlow<List<ScanDocument>> =
+        repo.observeSaved().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val folders: StateFlow<List<String>> = documents
+        .map { list -> (listOf("General") + list.map { it.folder }).distinct().sorted() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, listOf("General"))
+
+    val visibleDocuments: StateFlow<List<ScanDocument>> =
+        combine(documents, query, folder) { docs, q, f ->
+            docs.filter { d ->
+                (f == null || d.folder == f) && (
+                    q.isBlank() ||
+                        listOf(d.title, d.category, d.tags, d.folder).any { it.contains(q, ignoreCase = true) } ||
+                        (!d.locked && d.ocrText.contains(q, ignoreCase = true))
+                    )
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        viewModelScope.launch { repo.cleanupDrafts() }
+    }
+
+    fun observe(id: String): Flow<ScanDocument?> = repo.observe(id)
+    suspend fun getDoc(id: String): ScanDocument? = repo.get(id)
+
+    fun isUnlocked(id: String) = id in unlocked
+    fun markUnlocked(id: String) { unlocked += id }
+
+    fun toast(msg: String) = Toast.makeText(getApplication<Application>(), msg, Toast.LENGTH_SHORT).show()
+
+    // ---------- Capture -> AI processing ----------
+
+    private suspend fun runAi(doc: ScanDocument, pages: List<String>, keepTitle: Boolean): ScanDocument {
+        val texts = mutableListOf<String>()
+        pages.forEachIndexed { i, p ->
+            processing.value = "Reading text (OCR)... page ${i + 1} of ${pages.size}"
+            val t = OcrEngine.read(getApplication<Application>(), File(p))
+            if (t.isNotBlank()) texts += t
+        }
+        val text = texts.joinToString("\n\n")
+        processing.value = if (assistant.usesCloud) "Gemini is classifying..." else "AI is classifying..."
+        val insight = assistant.analyze(text)
+        return doc.copy(
+            pages = pages.joinToString("\n"),
+            ocrText = text,
+            category = insight.category,
+            title = if (keepTitle) doc.title else insight.title,
+            summary = insight.summary,
+            tags = if (keepTitle && doc.tags.isNotBlank()) doc.tags else insight.tags.joinToString(", ")
+        )
+    }
+
+    private fun createDoc(onReady: (String) -> Unit, importPages: suspend (String) -> List<String>): Job =
+        viewModelScope.launch {
+            try {
+                processing.value = "Saving pages..."
+                val id = UUID.randomUUID().toString()
+                val pages = importPages(id)
+                if (pages.isEmpty()) {
+                    toast("Couldn't read any pages")
+                    return@launch
+                }
+                repo.update(runAi(ScanDocument(id = id, title = "Scan"), pages, keepTitle = false))
+                onReady(id)
+            } catch (e: Exception) {
+                toast("Something went wrong: ${e.message}")
+            } finally {
+                processing.value = null
+            }
+        }
+
+    fun createFromImages(uris: List<Uri>, onReady: (String) -> Unit) =
+        createDoc(onReady) { id -> repo.importImages(id, uris) }
+
+    fun createFromPdf(uri: Uri, onReady: (String) -> Unit) =
+        createDoc(onReady) { id -> repo.importPdf(id, uri) }
+
+    /** "No - rescan": add more pages, or replace all pages. */
+    fun rescan(id: String, uris: List<Uri>, replace: Boolean) = viewModelScope.launch {
+        val doc = repo.get(id) ?: return@launch
+        try {
+            processing.value = "Saving pages..."
+            val newPages = repo.importImages(id, uris)
+            if (newPages.isEmpty()) return@launch
+            val pages = if (replace) {
+                doc.pageList().forEach { repo.deletePageFile(it) }
+                newPages
+            } else {
+                doc.pageList() + newPages
+            }
+            repo.update(runAi(doc, pages, keepTitle = doc.saved))
+        } catch (e: Exception) {
+            toast("Rescan failed: ${e.message}")
+        } finally {
+            processing.value = null
+        }
+    }
+
+    fun reanalyze(id: String) = viewModelScope.launch {
+        val doc = repo.get(id) ?: return@launch
+        try {
+            repo.update(runAi(doc, doc.pageList(), keepTitle = false))
+        } finally {
+            processing.value = null
+        }
+    }
+
+    // ---------- Review & edit ----------
+
+    private fun editPages(id: String, label: String?, block: suspend (MutableList<String>) -> Unit) =
+        viewModelScope.launch {
+            val doc = repo.get(id) ?: return@launch
+            try {
+                if (label != null) processing.value = label
+                val pages = doc.pageList().toMutableList()
+                block(pages)
+                repo.update(doc.copy(pages = pages.joinToString("\n")))
+            } catch (e: Exception) {
+                toast("Edit failed: ${e.message}")
+            } finally {
+                processing.value = null
+            }
+        }
+
+    fun rotate(id: String, index: Int) = editPages(id, "Rotating...") { p ->
+        if (index in p.indices) p[index] = repo.rotate(p[index])
+    }
+
+    fun enhance(id: String, index: Int, mode: EnhanceMode) = editPages(id, "Enhancing...") { p ->
+        if (index in p.indices) p[index] = repo.enhance(p[index], mode)
+    }
+
+    fun sign(id: String, index: Int, signature: Bitmap) = editPages(id, "Adding signature...") { p ->
+        if (index in p.indices) p[index] = repo.stampSignature(p[index], signature)
+    }
+
+    fun movePage(id: String, index: Int, delta: Int) = editPages(id, null) { p ->
+        val target = index + delta
+        if (index in p.indices && target in p.indices) Collections.swap(p, index, target)
+    }
+
+    fun deletePage(id: String, index: Int) = editPages(id, null) { p ->
+        if (p.size > 1 && index in p.indices) repo.deletePageFile(p.removeAt(index))
+    }
+
+    fun updateText(id: String, text: String) = viewModelScope.launch {
+        repo.get(id)?.let { repo.update(it.copy(ocrText = text)) }
+    }
+
+    // ---------- Save & organize ----------
+
+    fun finalizeSave(id: String, title: String, folder: String, tags: String, onDone: () -> Unit) =
+        viewModelScope.launch {
+            val doc = repo.get(id) ?: return@launch
+            repo.update(
+                doc.copy(
+                    title = title.trim().ifBlank { doc.title },
+                    folder = folder.trim().ifBlank { "General" },
+                    tags = tags.trim(),
+                    saved = true
+                )
+            )
+            onDone()
+        }
+
+    fun discard(id: String) = viewModelScope.launch {
+        val doc = repo.get(id)
+        if (doc != null && !doc.saved) repo.delete(id)
+    }
+
+    fun delete(id: String) = viewModelScope.launch { repo.delete(id) }
+
+    fun setLocked(id: String, locked: Boolean) = viewModelScope.launch {
+        repo.get(id)?.let { repo.update(it.copy(locked = locked)) }
+        if (locked) unlocked -= id else unlocked += id
+    }
+
+    // ---------- Share & use ----------
+
+    suspend fun export(doc: ScanDocument, format: ExportFormat): List<File> {
+        processing.value = "Preparing ${format.label}..."
+        return try {
+            repo.export(doc, format)
+        } catch (e: Exception) {
+            toast("Export failed: ${e.message}")
+            emptyList()
+        } finally {
+            processing.value = null
+        }
+    }
+
+    suspend fun ask(doc: ScanDocument, question: String): String = assistant.ask(question, doc.ocrText)
+
+    fun saveSettings(key: String, model: String) {
+        prefs.geminiKey = key.trim()
+        prefs.geminiModel = model.trim().ifBlank { Prefs.DEFAULT_MODEL }
+    }
+}

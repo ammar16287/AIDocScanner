@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.AIScanner" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.AIScanner.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.AIScanner</item>
+    </style>
+</resources>
