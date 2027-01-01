@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.TextFields
@@ -74,7 +75,13 @@ import java.io.File
 
 /** Stage 5 - Review & edit, ending with the "Looks good?" decision. */
 @Composable
-fun ReviewScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onLooksGood: () -> Unit) {
+fun ReviewScreen(
+    vm: AppViewModel,
+    id: String,
+    onBack: () -> Unit,
+    onLooksGood: () -> Unit,
+    onAnnotate: (Int) -> Unit
+) {
     val docState by vm.observe(id).collectAsStateWithLifecycle(initialValue = null)
     val d = docState
     if (d == null) {
@@ -202,6 +209,7 @@ fun ReviewScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onLooksGood: 
                 ToolButton(Icons.Default.RotateRight, "Rotate") { vm.rotate(id, sel) }
                 ToolButton(Icons.Default.AutoFixHigh, "Enhance") { showEnhance = true }
                 ToolButton(Icons.Default.Draw, "Sign") { showSign = true }
+                ToolButton(Icons.Default.EditNote, "Annotate") { onAnnotate(sel) }
                 ToolButton(Icons.Default.ChevronLeft, "Move left", enabled = sel > 0) {
                     vm.movePage(id, sel, -1)
                     selected = sel - 1
@@ -215,7 +223,7 @@ fun ReviewScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onLooksGood: 
             }
 
             // What the AI understood
-            Card(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            Card(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), colors = appCardColors(), border = appCardBorder()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     AssistChip(
                         onClick = { showText = true },

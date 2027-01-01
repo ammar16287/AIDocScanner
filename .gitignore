@@ -12,3 +12,5 @@
 keystore.properties
 *.jks
 /.kotlin
+admob.properties
+paid-version-backup.zip

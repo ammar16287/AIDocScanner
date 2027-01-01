@@ -3,11 +3,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.6"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M31,39 V33 a2,2 0 0 1 2,-2 H39 M31,69 V75 a2,2 0 0 0 2,2 H39 M77,69 V75 a2,2 0 0 1 -2,2 H69" />
+    <!-- Themed (Material You) icon: one colour, sparkle and lines cut out of the page -->
     <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-        android:pathData="M41,36 H59 L68,45 V70 a2,2 0 0 1 -2,2 H41 a2,2 0 0 1 -2,-2 V38 a2,2 0 0 1 2,-2 Z M44,47 h14 v2.6 h-14 z M44,59 h19 v2.6 h-19 z M44,65 h12 v2.6 h-12 z" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M74,26 C74.6,30.6 75.4,31.4 80,32 C75.4,32.6 74.6,33.4 74,38 C73.4,33.4 72.6,32.6 68,32 C72.6,31.4 73.4,30.6 74,26 Z" />
+        android:pathData="M43,32 H61 L71,42 V72 a4,4 0 0 1 -4,4 H43 a4,4 0 0 1 -4,-4 V36 a4,4 0 0 1 4,-4 Z M54,39 C55.3,47.2 56.8,48.7 65,50 C56.8,51.3 55.3,52.8 54,61 C52.7,52.8 51.2,51.3 43,50 C51.2,48.7 52.7,47.2 54,39 Z M46.4,64 h17.2 a1.4,1.4 0 0 1 0,2.8 h-17.2 a1.4,1.4 0 0 1 0,-2.8 z M46.4,69 h9.2 a1.4,1.4 0 0 1 0,2.8 h-9.2 a1.4,1.4 0 0 1 0,-2.8 z" />
 </vector>

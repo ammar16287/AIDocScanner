@@ -5,7 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,7 +103,10 @@ fun ToolButton(icon: ImageVector, label: String, enabled: Boolean = true, onClic
 fun FormatMenu(expanded: Boolean, onDismiss: () -> Unit, onPick: (ExportFormat) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         ExportFormat.entries.forEach { f ->
-            DropdownMenuItem(text = { Text(f.label) }, onClick = { onPick(f) })
+            DropdownMenuItem(
+                text = { Text(f.label) },
+                onClick = { onPick(f) }
+            )
         }
     }
 }
@@ -214,17 +218,20 @@ fun SignatureDialog(onDismiss: () -> Unit, onApply: (Bitmap) -> Unit) {
                         Modifier
                             .fillMaxSize()
                             .pointerInput(Unit) {
-                                detectDragGestures(
-                                    onDragStart = { start -> current = listOf(start) },
-                                    onDrag = { change, _ ->
+                                // Start at the touch-down point so the first part of each stroke isn't lost.
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    down.consume()
+                                    current = listOf(down.position)
+                                    while (true) {
+                                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
                                         change.consume()
                                         current = current + change.position
-                                    },
-                                    onDragEnd = {
-                                        if (current.size > 1) strokes.add(current)
-                                        current = emptyList()
                                     }
-                                )
+                                    if (current.size > 1) strokes.add(current)
+                                    current = emptyList()
+                                }
                             }
                     ) {
                         (strokes + listOf(current)).forEach { pts ->

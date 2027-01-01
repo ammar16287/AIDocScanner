@@ -18,6 +18,14 @@ class Prefs(context: Context) {
         get() = sp.getString("gemini_model", DEFAULT_MODEL).orEmpty().ifBlank { DEFAULT_MODEL }
         set(v) { sp.edit().putString("gemini_model", v).apply() }
 
+    var autoBackup: Boolean
+        get() = sp.getBoolean("auto_backup", false)
+        set(v) { sp.edit().putBoolean("auto_backup", v).apply() }
+
+    var lastBackup: Long
+        get() = sp.getLong("last_backup", 0L)
+        set(v) { sp.edit().putLong("last_backup", v).apply() }
+
     val hasPin: Boolean get() = sp.contains("pin_hash")
 
     fun setPin(pin: String) { sp.edit().putString("pin_hash", hash(pin)).apply() }

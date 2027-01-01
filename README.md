@@ -31,5 +31,7 @@ Requirements: Android Studio Ladybug (2024.2) or newer, JDK 17 (bundled with Stu
 * No camera permission is needed: the ML Kit scanner runs inside Google Play services.
 * The first scan may take a few seconds while Play services downloads the scanner module.
 * Package name: `com.ammar.aiscanner` (change `applicationId` in `app/build.gradle.kts` if you like).
-* For Google Play release, create your own signing key (**Build → Generate Signed App Bundle**).
+* The app is free with ads (AdMob). Copy `admob.properties.example` to `admob.properties` for real ad ids; debug and QA builds always use test ads.
+* Release builds are signed using `keystore.properties`, which is not in this repository.
+* Google Play graphics, listing and privacy policy are in `store/`. Rebuild the graphics with `python tools/store_art.py`.
 * DOCX export contains the title, AI summary and extracted text (no images). Use PDF or JPG for page images.

@@ -39,7 +39,16 @@ object SmartClassifier {
 
     fun emails(text: String) = EMAIL.findAll(text).map { it.value }.distinct().take(3).toList()
     fun phones(text: String) = PHONE.findAll(text).map { it.value.trim() }.filter { p -> p.count { it.isDigit() } in 10..15 }.distinct().take(3).toList()
-    fun dates(text: String) = DATE.findAll(text).map { it.value }.distinct().take(3).toList()
+    fun dates(text: String) = DATE.findAll(text).map { it.value }.filter(::plausibleDate).distinct().take(3).toList()
+
+    /** Rejects number groups that only look like dates, e.g. a "70/15/15" ratio. */
+    private fun plausibleDate(s: String): Boolean {
+        val parts = Regex("\\d+").findAll(s).map { it.value.toInt() }.toList()
+        if (parts.size != 3 || s.any { it.isLetter() }) return true // "1 Dec 2026", ISO etc. are checked by the regex
+        val (a, b, c) = parts
+        return if (a > 31) a in 1900..2100 && b in 1..12 && c in 1..31 // yyyy-mm-dd
+        else a in 1..31 && b in 1..31 && (a <= 12 || b <= 12) && (c < 100 || c in 1900..2100)
+    }
     fun amounts(text: String) = AMOUNT.findAll(text).map { it.value }.distinct().take(5).toList()
 
     /** The amount on the last "total" line (ignores subtotal). */

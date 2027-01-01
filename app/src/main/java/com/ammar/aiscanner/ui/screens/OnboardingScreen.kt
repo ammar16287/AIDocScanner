@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DocumentScanner
@@ -77,11 +79,19 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 ) {
                     Box(
                         Modifier
-                            .size(150.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                            .size(200.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(s.icon, null, Modifier.size(76.dp), tint = MaterialTheme.colorScheme.primary)
+                        Box(
+                            Modifier
+                                .size(150.dp)
+                                .clip(RoundedCornerShape(44.dp))
+                                .background(com.ammar.aiscanner.ui.theme.Brand.gradient),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(s.icon, null, Modifier.size(76.dp), tint = androidx.compose.ui.graphics.Color.White)
+                        }
                     }
                     Spacer(Modifier.height(36.dp))
                     Text(

@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.ammar.aiscanner.ads.AdsManager.start(this)
         setContent {
             ScannerTheme {
                 AppRoot()

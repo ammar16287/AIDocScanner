@@ -67,6 +67,47 @@ class DocumentRepository(private val context: Context) {
             }
         }
 
+    /**
+     * ID card mode: puts the front and back scans onto one A4 page at real card size
+     * (85.6 x 54 mm at 200 dpi), front on the top half and back on the bottom half.
+     */
+    suspend fun composeIdCard(id: String, uris: List<Uri>): List<String> = withContext(Dispatchers.IO) {
+        val sides = uris.take(2).mapNotNull { uri -> try { decodeScaled(uri, MAX_DIM) } catch (e: Exception) { null } }
+        if (sides.isEmpty()) return@withContext emptyList()
+        val dpi = 200f
+        val mm = dpi / 25.4f
+        val pageW = (210 * mm).toInt()
+        val pageH = (297 * mm).toInt()
+        val page = Bitmap.createBitmap(pageW, pageH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(page)
+        canvas.drawColor(Color.WHITE)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        sides.forEachIndexed { i, bmp ->
+            // Box is landscape (85.6 x 54 mm) for landscape cards, portrait otherwise.
+            val landscape = bmp.width >= bmp.height
+            val boxW = (if (landscape) 85.6f else 54f) * mm
+            val boxH = (if (landscape) 54f else 85.6f) * mm
+            val s = minOf(boxW / bmp.width, boxH / bmp.height)
+            val w = bmp.width * s
+            val h = bmp.height * s
+            val cx = pageW / 2f
+            val cy = if (i == 0) pageH * 0.28f else pageH * 0.68f
+            canvas.drawBitmap(bmp, null, RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), paint)
+            bmp.recycle()
+        }
+        val f = newPageFile(docDir(id))
+        saveJpeg(page, f)
+        page.recycle()
+        listOf(f.absolutePath)
+    }
+
+    /** Burns highlights, pen strokes and typed text into the page image. */
+    suspend fun annotate(path: String, ops: List<AnnotationOp>): String = transform(path) { src ->
+        val out = src.copy(Bitmap.Config.ARGB_8888, true)
+        AnnotationRenderer.draw(Canvas(out), out.width.toFloat(), out.height.toFloat(), ops)
+        out
+    }
+
     /** Renders each page of a PDF to an image. */
     suspend fun importPdf(id: String, uri: Uri): List<String> = withContext(Dispatchers.IO) {
         val out = mutableListOf<String>()
@@ -157,12 +198,24 @@ class DocumentRepository(private val context: Context) {
 
     // ---------- Export ----------
 
-    suspend fun export(doc: ScanDocument, format: ExportFormat): List<File> =
+    private val pdfExporter by lazy { PdfExporter(context) }
+
+    suspend fun export(
+        doc: ScanDocument,
+        format: ExportFormat,
+        password: String? = null,
+        onProgress: (String) -> Unit = {}
+    ): List<File> =
         withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "exports").apply { deleteRecursively(); mkdirs() }
             val base = safeName(doc.title)
             when (format) {
-                ExportFormat.PDF -> listOf(writePdf(doc, File(dir, "$base.pdf")))
+                ExportFormat.PDF, ExportFormat.PDF_PASSWORD -> listOf(
+                    pdfExporter.write(
+                        doc, File(dir, "$base.pdf"),
+                        password = if (format == ExportFormat.PDF_PASSWORD) password else null
+                    ) { i, n -> onProgress("Making text searchable... page $i of $n") }
+                )
                 ExportFormat.JPG -> {
                     val pages = doc.pageList()
                     pages.mapIndexed { i, p ->
@@ -174,25 +227,6 @@ class DocumentRepository(private val context: Context) {
                 ExportFormat.DOCX -> listOf(writeDocx(doc, File(dir, "$base.docx")))
             }
         }
-
-    private fun writePdf(doc: ScanDocument, out: File): File {
-        val pdf = PdfDocument()
-        try {
-            doc.pageList().forEachIndexed { i, path ->
-                val bmp = BitmapFactory.decodeFile(path) ?: return@forEachIndexed
-                val pw = 595 // A4 width in points
-                val ph = (pw.toFloat() * bmp.height / bmp.width).toInt().coerceAtLeast(1)
-                val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, i + 1).create())
-                page.canvas.drawBitmap(bmp, null, Rect(0, 0, pw, ph), Paint(Paint.FILTER_BITMAP_FLAG))
-                pdf.finishPage(page)
-                bmp.recycle()
-            }
-            out.outputStream().use { pdf.writeTo(it) }
-        } finally {
-            pdf.close()
-        }
-        return out
-    }
 
     private fun writeDocx(doc: ScanDocument, out: File): File {
         fun esc(s: String) = s.filter { it == '\t' || it >= ' ' }

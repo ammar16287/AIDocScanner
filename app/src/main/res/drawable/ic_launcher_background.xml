@@ -4,13 +4,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Brand gradient: same as tools/art/logo.svg -->
     <path android:pathData="M0,0 h108 v108 h-108 z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear"
-                android:startX="18" android:startY="18"
-                android:endX="90" android:endY="90"
-                android:startColor="#4C7BFF"
-                android:endColor="#1F3BC4" />
+                android:startX="0" android:startY="0"
+                android:endX="108" android:endY="108"
+                android:startColor="#4D6BFF"
+                android:endColor="#5B2EE0" />
         </aapt:attr>
     </path>
 </vector>

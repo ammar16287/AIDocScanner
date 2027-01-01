@@ -30,7 +30,7 @@ fun Context.findActivity(): Activity? {
  * removal, and gallery import. No camera permission is needed.
  */
 @Composable
-fun rememberDocumentScanner(onPages: (List<Uri>) -> Unit): () -> Unit {
+fun rememberDocumentScanner(pageLimit: Int = 30, onPages: (List<Uri>) -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -50,7 +50,7 @@ fun rememberDocumentScanner(onPages: (List<Uri>) -> Unit): () -> Unit {
                 val options = GmsDocumentScannerOptions.Builder()
                     .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
                     .setGalleryImportAllowed(true)
-                    .setPageLimit(30)
+                    .setPageLimit(pageLimit)
                     .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
                     .build()
                 GmsDocumentScanning.getClient(options)

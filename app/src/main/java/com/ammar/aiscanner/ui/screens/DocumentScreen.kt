@@ -76,7 +76,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.ammar.aiscanner.ai.Translation
 import com.ammar.aiscanner.data.ExportFormat
+import com.ammar.aiscanner.data.isReceipt
+import com.ammar.aiscanner.ui.rememberReadAloud
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Translate
 import com.ammar.aiscanner.data.pageList
 import com.ammar.aiscanner.data.tagList
 import com.ammar.aiscanner.ui.AppViewModel
@@ -102,6 +109,12 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
     var shareMenu by remember { mutableStateOf(false) }
     var saveMenu by remember { mutableStateOf(false) }
     var pendingFormat by remember { mutableStateOf(ExportFormat.PDF) }
+    var pendingPassword by remember { mutableStateOf<String?>(null) }
+    /** Non-null while asking for a PDF password: true = then share, false = then save to phone. */
+    var askPasswordForShare by remember { mutableStateOf<Boolean?>(null) }
+    var showTranslate by remember { mutableStateOf(false) }
+    var editReceipt by remember { mutableStateOf(false) }
+    val reader = rememberReadAloud()
     var showPinSetup by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showText by remember { mutableStateOf(false) }
@@ -113,7 +126,9 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
         if (tree != null) {
             scope.launch {
                 val current = vm.getDoc(id) ?: return@launch
-                val files = vm.export(current, pendingFormat)
+                val files = vm.export(current, pendingFormat, pendingPassword)
+                pendingPassword = null
+                if (files.isEmpty()) return@launch
                 val n = FileShare.saveToTree(context, tree, files, pendingFormat.mime)
                 vm.toast(if (n > 0) "Saved $n file(s) to your phone" else "Couldn't save to that folder")
             }
@@ -143,6 +158,7 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
     }
 
     Scaffold(
+        bottomBar = { com.ammar.aiscanner.ads.BannerAd() },
         topBar = {
             TopAppBar(
                 title = { Text(d.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -232,9 +248,13 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
                         }
                         FormatMenu(shareMenu, { shareMenu = false }) { f ->
                             shareMenu = false
-                            scope.launch {
-                                val files = vm.export(d, f)
-                                FileShare.share(context, files, f.mime)
+                            if (f == ExportFormat.PDF_PASSWORD) {
+                                askPasswordForShare = true
+                            } else {
+                                scope.launch {
+                                    val files = vm.export(d, f)
+                                    if (files.isNotEmpty()) FileShare.share(context, files, f.mime)
+                                }
                             }
                         }
                     }
@@ -247,7 +267,8 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
                         FormatMenu(saveMenu, { saveMenu = false }) { f ->
                             saveMenu = false
                             pendingFormat = f
-                            folderPicker.launch(null)
+                            if (f == ExportFormat.PDF_PASSWORD) askPasswordForShare = false
+                            else folderPicker.launch(null)
                         }
                     }
                     OutlinedButton(onClick = {
@@ -259,9 +280,63 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
                 }
             }
 
+            // Tools: read aloud, translate, receipt details
+            item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(
+                        onClick = {
+                            if (reader.speaking) reader.stop()
+                            else if (d.ocrText.isBlank()) vm.toast("No text to read")
+                            else scope.launch { reader.speak(d.ocrText, Translation.detect(d.ocrText)) }
+                        },
+                        label = { Text(if (reader.speaking) "Stop reading" else "Read aloud") },
+                        leadingIcon = {
+                            Icon(if (reader.speaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp, null, Modifier.size(18.dp))
+                        }
+                    )
+                    AssistChip(
+                        onClick = {
+                            if (d.ocrText.isBlank()) vm.toast("No text to translate")
+                            else showTranslate = true
+                        },
+                        label = { Text("Translate") },
+                        leadingIcon = { Icon(Icons.Default.Translate, null, Modifier.size(18.dp)) }
+                    )
+                    if (!d.isReceipt()) {
+                        AssistChip(
+                            onClick = { editReceipt = true },
+                            label = { Text("Mark as receipt") },
+                            leadingIcon = { Icon(Icons.Default.ReceiptLong, null, Modifier.size(18.dp)) }
+                        )
+                    }
+                }
+            }
+
+            if (d.isReceipt()) {
+                item {
+                    Card(onClick = { editReceipt = true }, modifier = Modifier.fillMaxWidth(), colors = appCardColors(), border = appCardBorder()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Receipt details", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                Icon(Icons.Default.Edit, "Edit receipt", Modifier.size(18.dp))
+                            }
+                            Text("Merchant: ${d.merchant.ifBlank { "—" }}")
+                            Text("Date: ${d.receiptDate.ifBlank { "—" }}")
+                            Text(
+                                "Total: ${formatAmount(d.total).ifBlank { "—" }} ${d.currency}" +
+                                    if (d.tax.isNotBlank()) "   ·   Tax: ${formatAmount(d.tax)}" else "",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
             // AI summary
             item {
-                Card(Modifier.fillMaxWidth()) {
+                Card(Modifier.fillMaxWidth(), colors = appCardColors(), border = appCardBorder()) {
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
@@ -276,7 +351,7 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
 
             // Ask AI
             item {
-                Card(Modifier.fillMaxWidth()) {
+                Card(Modifier.fillMaxWidth(), colors = appCardColors(), border = appCardBorder()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Ask AI about this document", style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -314,7 +389,7 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
 
             // Extracted text
             item {
-                Card(Modifier.fillMaxWidth()) {
+                Card(Modifier.fillMaxWidth(), colors = appCardColors(), border = appCardBorder()) {
                     Column(Modifier.padding(16.dp)) {
                         Row(
                             Modifier.fillMaxWidth().clickable { showText = !showText },
@@ -337,6 +412,40 @@ fun DocumentScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () 
                 }
             }
         }
+    }
+
+    askPasswordForShare?.let { share ->
+        PdfPasswordDialog(
+            onDismiss = { askPasswordForShare = null },
+            onConfirm = { pw ->
+                askPasswordForShare = null
+                if (share) {
+                    scope.launch {
+                        val files = vm.export(d, ExportFormat.PDF_PASSWORD, pw)
+                        if (files.isNotEmpty()) FileShare.share(context, files, ExportFormat.PDF_PASSWORD.mime)
+                    }
+                } else {
+                    pendingFormat = ExportFormat.PDF_PASSWORD
+                    pendingPassword = pw
+                    folderPicker.launch(null)
+                }
+            }
+        )
+    }
+
+    if (showTranslate) {
+        TranslateDialog(vm = vm, text = d.ocrText, title = d.title, onDismiss = { showTranslate = false })
+    }
+
+    if (editReceipt) {
+        ReceiptEditDialog(
+            doc = d,
+            onDismiss = { editReceipt = false },
+            onSave = { m, dt, t, tx, c ->
+                vm.updateReceipt(id, m, dt, t, tx, c)
+                editReceipt = false
+            }
+        )
     }
 
     if (showPinSetup) {

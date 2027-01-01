@@ -19,6 +19,13 @@ data class ScanDocument(
     val summary: String = "",
     val tags: String = "",
     val locked: Boolean = false,
+    // Receipt / invoice details (filled by ReceiptParser, editable by the user)
+    val merchant: String = "",
+    /** yyyy-MM-dd, or blank if unknown. */
+    val receiptDate: String = "",
+    val total: String = "",
+    val tax: String = "",
+    val currency: String = "",
     val saved: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
@@ -27,14 +34,18 @@ data class ScanDocument(
 fun ScanDocument.pageList(): List<String> =
     if (pages.isBlank()) emptyList() else pages.split("\n").filter { it.isNotBlank() }
 
+fun ScanDocument.isReceipt(): Boolean =
+    category == "Receipt" || category == "Invoice" || total.isNotBlank()
+
 fun ScanDocument.tagList(): List<String> =
     tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
 enum class ExportFormat(val label: String, val mime: String, val ext: String) {
     PDF("PDF", "application/pdf", "pdf"),
+    PDF_PASSWORD("PDF with password", "application/pdf", "pdf"),
     JPG("JPG", "image/jpeg", "jpg"),
     TXT("TXT", "text/plain", "txt"),
-    DOCX("DOCX", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx")
+    DOCX("DOCX (Word)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx")
 }
 
 enum class EnhanceMode(val label: String) {

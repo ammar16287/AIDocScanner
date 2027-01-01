@@ -1,0 +1,5 @@
+# Copy to admob.properties (not committed) and fill in your AdMob ids from https://apps.admob.com
+# App ID uses "~", ad unit IDs use "/".
+appId=ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX
+bannerId=ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX
+interstitialId=ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX
